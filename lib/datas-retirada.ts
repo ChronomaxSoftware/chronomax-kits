@@ -148,6 +148,10 @@ const INICIO_LOCAL = /^\s*(?:local(?:\s+da\s+retirada)?|endere[çc]o(?:\s+da\s+r
 export function separarTextoColado(texto: string, anoPadrao?: number): { linhas: LinhaRetirada[]; local: string | null } {
   const linhas = semEmojis(String(texto || "").replace(/\r/g, "")).split("\n");
   const i = linhas.findIndex((l) => INICIO_LOCAL.test(l));
+  // "Local:/Endereço:" embaixo de cada dia (e outra data depois) → local daquele dia
+  if (i >= 0 && linhas.slice(i + 1).some((l) => ehDia(lerLinha(l, anoPadrao)))) {
+    return separarLocalPorDia(linhas, anoPadrao);
+  }
   let local: string | null = null;
   if (i >= 0) {
     const bloco = linhas
@@ -168,6 +172,64 @@ export function separarTextoColado(texto: string, anoPadrao?: number): { linhas:
       local = comLocal.map((d) => `${rotuloData(d.data).slice(0, 5)}: ${d.local}`).join("\n");
     }
   }
+  return { linhas: dias, local };
+}
+
+/**
+ * Blocos por dia:
+ *   03/12/2026 — 14h às 19h
+ *   Local: ATP Suplementos
+ *   Endereço: Rua Mata Bacelar, 132 — Porto Alegre/RS.
+ *   04/12/2026 — 14h às 20h
+ *   Local: …
+ * Cada bloco de local vai para o(s) dia(s) logo acima dele.
+ */
+function separarLocalPorDia(linhas: string[], anoPadrao?: number): { linhas: LinhaRetirada[]; local: string | null } {
+  const dias: LinhaRetirada[] = [];
+  let pendentes: string[] = []; // texto dos dias ainda sem local
+  let blocoLocal: string[] = [];
+  let pendIdx: number[] = []; // índices em `dias` esperando o local
+  const fecharLocal = () => {
+    const local = blocoLocal.join(", ").replace(/\s*,\s*,/g, ",").replace(/[.;,]+$/, "").trim();
+    if (local) for (const k of pendIdx) dias[k] = { ...(dias[k] as DiaRetirada), local };
+    if (blocoLocal.length) pendIdx = [];
+    blocoLocal = [];
+  };
+  const fecharDias = () => {
+    if (!pendentes.length) return;
+    for (const d of converterTextoColado(pendentes.join("\n"), anoPadrao)) {
+      if (ehDia(d)) pendIdx.push(dias.length);
+      dias.push(d);
+    }
+    pendentes = [];
+  };
+  let emLocal = false;
+  for (const bruta of linhas) {
+    const l = bruta.replace(/\s+/g, " ").trim();
+    if (!l) continue;
+    if (INICIO_LOCAL.test(l)) {
+      if (!emLocal) fecharDias();
+      emLocal = true;
+      const v = l.replace(INICIO_LOCAL, "").trim();
+      if (v) blocoLocal.push(v);
+    } else if (ehDia(lerLinha(l, anoPadrao))) {
+      if (emLocal) fecharLocal();
+      emLocal = false;
+      pendentes.push(l);
+    } else if (emLocal) {
+      blocoLocal.push(l); // continuação do endereço
+    } else {
+      pendentes.push(l); // horário na linha de baixo etc.
+    }
+  }
+  fecharDias();
+  fecharLocal();
+  const comLocal = dias.filter(ehDia).filter((d) => d.local);
+  const distintos = [...new Set(comLocal.map((d) => d.local!))];
+  if (distintos.length === 1 && comLocal.length === dias.filter(ehDia).length) {
+    return { linhas: dias.map((d) => (ehDia(d) ? { data: d.data, inicio: d.inicio, fim: d.fim } : d)), local: distintos[0] };
+  }
+  const local = comLocal.length ? comLocal.map((d) => `${rotuloData(d.data).slice(0, 5)}: ${d.local}`).join("\n") : null;
   return { linhas: dias, local };
 }
 
