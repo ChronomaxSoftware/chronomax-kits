@@ -145,6 +145,41 @@ Av. Marechal Fontenelle, 3545
   it("Endereço: também abre o bloco do local", () => {
     expect(separarTextoColado("13/11/2026 10h às 18h\nEndereço: Rua A, 10").local).toBe("Rua A, 10");
   });
+
+  it("Local:/Endereço: embaixo de cada dia vira o local daquele dia", () => {
+    const texto = [
+      "03/12/2026 — 14h às 19h",
+      "",
+      "Local: ATP Suplementos",
+      "Endereço: Rua Mata Bacelar, 132 — Porto Alegre/RS.",
+      "",
+      "04/12/2026 — 14h às 20h",
+      "",
+      "Local: Largo de Eventos (antigo Bar Onda)",
+      "Endereço: Av. Beira Mar, esquina com Rua Pindorama — Capão da Canoa/RS.",
+    ].join("\r\n");
+    const r = separarTextoColado(texto, 2026);
+    const salvo = formatarLinhas(r.linhas);
+    expect(salvo).toBe(
+      "03/12/2026 das 14h00 às 19h00 — ATP Suplementos, Rua Mata Bacelar, 132 — Porto Alegre/RS\n" +
+        "04/12/2026 das 14h00 às 20h00 — Largo de Eventos (antigo Bar Onda), Av. Beira Mar, esquina com Rua Pindorama — Capão da Canoa/RS"
+    );
+    expect(r.local).toBe(
+      "03/12: ATP Suplementos, Rua Mata Bacelar, 132 — Porto Alegre/RS\n" +
+        "04/12: Largo de Eventos (antigo Bar Onda), Av. Beira Mar, esquina com Rua Pindorama — Capão da Canoa/RS"
+    );
+    // relendo o texto salvo, cada dia continua com o seu local
+    expect(lerLinhas(salvo).map((d) => ("local" in d ? d.local : ""))).toEqual([
+      "ATP Suplementos, Rua Mata Bacelar, 132 — Porto Alegre/RS",
+      "Largo de Eventos (antigo Bar Onda), Av. Beira Mar, esquina com Rua Pindorama — Capão da Canoa/RS",
+    ]);
+  });
+
+  it("mesmo local em todos os dias → vai só para o Local de entrega", () => {
+    const r = separarTextoColado("03/12/2026 14h às 19h\nLocal: Ginásio\n04/12/2026 9h às 12h\nLocal: Ginásio", 2026);
+    expect(r.local).toBe("Ginásio");
+    expect(formatarLinhas(r.linhas)).toBe("03/12/2026 das 14h00 às 19h00\n04/12/2026 das 09h00 às 12h00");
+  });
 });
 
 describe("local por dia", () => {
