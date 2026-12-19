@@ -149,6 +149,11 @@ class MainActivity : Activity() {
                     startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
                 }.onFailure { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
             }
+        if (!Agendador.podeAlarmeExato(this)) pendencias += "6. Permitir alarmes e lembretes" to {
+            runCatching {
+                startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
+            }
+        }
         if (!Localizacao.ligada(this)) pendencias += "5. Ligar a localização (GPS) do celular" to {
             startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
         }
@@ -176,6 +181,7 @@ class MainActivity : Activity() {
             main.postDelayed({ montar() }, 50_000)
         }
         // Garante o serviço rodando sempre que a tela abre
+        Agendador.agendarProximo(this)
         if (Localizacao.temPermissao(this)) RastreioService.iniciar(this, "periodico")
     }
 

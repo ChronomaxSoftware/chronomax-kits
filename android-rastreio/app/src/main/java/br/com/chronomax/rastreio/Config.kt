@@ -31,6 +31,11 @@ object Config {
         get() = p(this).getString("erro", null)
         set(v) = p(this).edit().putString("erro", v).apply()
 
+    /** Quando foi a última coleta de posição (relógio do celular), usado pela reserva VigiaJob. */
+    var Context.ultimaColetaEm: Long
+        get() = p(this).getLong("ultima_coleta", 0)
+        set(v) = p(this).edit().putLong("ultima_coleta", v).apply()
+
     /** Número de boots do Android na última vez que registramos "ligou" (evita repetir). */
     var Context.ultimoBoot: Int
         get() = p(this).getInt("ultimo_boot", -1)

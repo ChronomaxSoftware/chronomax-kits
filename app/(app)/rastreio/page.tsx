@@ -8,9 +8,28 @@ import {
   haQuanto,
   linkMapa,
   linkMapaEmbutido,
+  avisosDiag,
   situacaoAparelho,
+  type Diag,
   type Situacao,
 } from "@/lib/rastreio";
+
+/** Versão atual do app (public/rastreio-chronomax.apk). */
+const VERSAO_APP = "1.1";
+
+/** Avisos do que falta liberar no celular + app desatualizado. */
+function avisos(c: LinhaRastreio): string[] {
+  if (!c.ativado_em) return [];
+  let d: Diag | null = null;
+  try {
+    d = c.diag ? (JSON.parse(c.diag) as Diag) : null;
+  } catch {
+    d = null;
+  }
+  const a = avisosDiag(d);
+  if (c.versao_app && c.versao_app !== VERSAO_APP) a.unshift(`app desatualizado (v${c.versao_app}) — instale o APK de novo por cima`);
+  return a;
+}
 import type { LinhaRastreio } from "@/lib/rastreio-db";
 
 type Ponto = { tipo: string; em: string; lat: number | null; lng: number | null; precisao: number | null; bateria: number | null; carregando: number | null };
@@ -204,6 +223,16 @@ export default function RastreioPage() {
             </div>
             <button onClick={() => setAberto(null)} className={botaoSecundario}>Fechar</button>
           </div>
+          {avisos(sel).length > 0 && (
+            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
+              <p className="font-semibold">⚠ Ajustar no celular (Configurações → Apps → Rastreio Chronomax):</p>
+              <ul className="mt-1 list-disc pl-5">
+                {avisos(sel).map((a) => (
+                  <li key={a}>{a}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           {sel.lat != null && sel.lng != null ? (
             <>
               <iframe
@@ -289,6 +318,11 @@ export default function RastreioPage() {
                     <span className={`inline-block whitespace-nowrap rounded-full border px-2 py-0.5 text-xs ${SITUACAO[c.situacao].cor}`}>
                       {SITUACAO[c.situacao].bolinha} {SITUACAO[c.situacao].rotulo}
                     </span>
+                    {avisos(c).length > 0 && (
+                      <div className="mt-1 text-xs text-amber-300" title={avisos(c).join("\n")}>
+                        ⚠ {avisos(c).length === 1 ? avisos(c)[0] : `${avisos(c).length} ajustes no celular`}
+                      </div>
+                    )}
                   </td>
                   <td className="px-3 py-2 text-slate-300 whitespace-nowrap" title={formatarDataHora(c.ultimo_sinal_em)}>
                     {c.ativado_em ? haQuanto(c.ultimo_sinal_em, agora) : "—"}

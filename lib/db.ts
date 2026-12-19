@@ -565,6 +565,9 @@ CREATE INDEX IF NOT EXISTS idx_rastreio_pontos_eq ON rastreio_pontos(equipamento
     ["evento_tecnicos", "login_individual", "ALTER TABLE evento_tecnicos ADD COLUMN login_individual TEXT"],
     // Alerta gerado pelo sistema (ex.: retorno pendente) tem chave para não repetir
     ["alertas", "chave", "ALTER TABLE alertas ADD COLUMN chave TEXT"],
+    // Rastreio: o que está liberado no celular (JSON enviado pelo app 1.1+)
+    ["rastreio_aparelhos", "diag", "ALTER TABLE rastreio_aparelhos ADD COLUMN diag TEXT"],
+    ["rastreio_aparelhos", "diag_em", "ALTER TABLE rastreio_aparelhos ADD COLUMN diag_em TEXT"],
     // Conferência diária dos celulares ligada pelo escritório nesta prova
     ["eventos", "conferencia_diaria", "ALTER TABLE eventos ADD COLUMN conferencia_diaria INTEGER DEFAULT 0"],
     // Usuários do escritório podem ser desativados (perdem o acesso sem apagar o histórico)

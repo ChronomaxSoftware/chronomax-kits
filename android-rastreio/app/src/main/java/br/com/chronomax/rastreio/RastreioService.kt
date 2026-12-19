@@ -19,6 +19,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
+import br.com.chronomax.rastreio.Config.ultimaColetaEm
 import br.com.chronomax.rastreio.Config.ultimoBoot
 import br.com.chronomax.rastreio.Config.ultimoEnvio
 import java.text.SimpleDateFormat
@@ -56,13 +57,13 @@ class RastreioService : Service() {
     private val exec = Executors.newSingleThreadExecutor()
     private var desligando: BroadcastReceiver? = null
     private var rede: ConnectivityManager.NetworkCallback? = null
-    private var ultimaColeta = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         criarCanal()
+        cancelarAlarmeAntigo()
         // Celular sendo desligado/reiniciado: registra "desligou" com a última posição conhecida
         desligando = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
@@ -89,7 +90,9 @@ class RastreioService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // Sempre entra em primeiro plano antes de qualquer coisa (exigência do Android)
+        // O próximo envio é agendado ANTES de tudo: se algo falhar agora, a sequência continua
+        if (Config.pareado(this)) Agendador.agendarProximo(this)
+        // Entra em primeiro plano logo no início (exigência do Android)
         if (!primeiroPlano()) {
             stopSelf()
             return START_NOT_STICKY
@@ -109,11 +112,10 @@ class RastreioService : Service() {
                 em = System.currentTimeMillis() - SystemClock.elapsedRealtime() // hora em que ligou
             }
         }
-        agendarProximo()
         // Abrir a tela várias vezes não gera um ponto a cada vez (o alarme é de 15 em 15 min)
-        val agoraMs = SystemClock.elapsedRealtime()
-        if (tipo == "periodico" && ultimaColeta > 0 && agoraMs - ultimaColeta < 5 * 60_000) return START_STICKY
-        ultimaColeta = agoraMs
+        val agoraMs = System.currentTimeMillis()
+        if (tipo == "periodico" && agoraMs - ultimaColetaEm in 0L until 5 * 60_000L) return START_STICKY
+        ultimaColetaEm = agoraMs
         val t = tipo
         val quando = em
         exec.execute { coletar(t, quando) }
@@ -147,22 +149,8 @@ class RastreioService : Service() {
         atualizarNotificacao()
     }
 
-    private fun agendarProximo() {
-        val am = getSystemService(AlarmManager::class.java)
-        val pi = PendingIntent.getForegroundService(
-            this, 1,
-            Intent(this, RastreioService::class.java).putExtra(EXTRA_TIPO, "periodico"),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-        // Funciona mesmo com o celular parado (Doze); o app fica fora da economia de bateria
-        am.setAndAllowWhileIdle(
-            AlarmManager.ELAPSED_REALTIME_WAKEUP,
-            SystemClock.elapsedRealtime() + Config.INTERVALO_MIN * 60_000,
-            pi
-        )
-    }
-
-    private fun cancelarAlarme() {
+    /** Alarme da versão 1.0 (ia direto para o serviço): cancela para não duplicar. */
+    private fun cancelarAlarmeAntigo() {
         val pi = PendingIntent.getForegroundService(
             this, 1,
             Intent(this, RastreioService::class.java).putExtra(EXTRA_TIPO, "periodico"),
@@ -172,7 +160,7 @@ class RastreioService : Service() {
     }
 
     private fun pararTudo() {
-        cancelarAlarme()
+        Agendador.cancelarTudo(this)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
