@@ -13,6 +13,7 @@ import {
   gerarCodigo,
   normalizarCodigo,
   textoAlertaSumido,
+  type Diag,
   type Ponto,
 } from "./rastreio";
 
@@ -104,7 +105,12 @@ export async function aparelhoDoToken(token: string | null | undefined): Promise
 }
 
 /** Grava os pontos e atualiza a "última posição" do aparelho. */
-export async function registrarPontos(equipamentoId: number, pontos: Ponto[], versao?: unknown): Promise<number> {
+export async function registrarPontos(
+  equipamentoId: number,
+  pontos: Ponto[],
+  versao?: unknown,
+  diag?: Diag | null
+): Promise<number> {
   const agora = new Date().toISOString();
   const stmts: { sql: string; args: unknown[] }[] = pontos.map((p) => ({
     sql: `INSERT INTO rastreio_pontos (equipamento_id, tipo, em, lat, lng, precisao, bateria, carregando, recebido_em)
@@ -142,6 +148,12 @@ export async function registrarPontos(equipamentoId: number, pontos: Ponto[], ve
       equipamentoId,
     ],
   });
+  if (diag) {
+    stmts.push({
+      sql: "UPDATE rastreio_aparelhos SET diag = ?, diag_em = ? WHERE equipamento_id = ?",
+      args: [JSON.stringify(diag), agora, equipamentoId],
+    });
+  }
   if (comPos) {
     stmts.push({
       sql: `UPDATE rastreio_aparelhos SET lat = ?, lng = ?, precisao = ?, posicao_em = ?
@@ -180,6 +192,8 @@ export type LinhaRastreio = {
   versao_app: string | null;
   ultimo_sinal_em: string | null;
   ultimo_tipo: string | null;
+  diag: string | null;
+  diag_em: string | null;
   ultimo_ligou_em: string | null;
   ultimo_desligou_em: string | null;
   lat: number | null;
@@ -200,7 +214,7 @@ export async function listarRastreio(): Promise<LinhaRastreio[]> {
               WHERE sct.evento_id = e.evento_id AND sct.equipamento_id = e.id) AS com_tecnico,
             (SELECT GROUP_CONCAT(t.nome, ', ') FROM evento_tecnicos et JOIN tecnicos t ON t.id = et.tecnico_id
               WHERE et.evento_id = e.evento_id) AS tecnicos_prova,
-            r.codigo_hash, r.codigo_criado_em, r.ativado_em, r.modelo, r.versao_app, r.ultimo_sinal_em, r.ultimo_tipo,
+            r.codigo_hash, r.codigo_criado_em, r.ativado_em, r.modelo, r.versao_app, r.ultimo_sinal_em, r.ultimo_tipo, r.diag, r.diag_em,
             r.ultimo_ligou_em, r.ultimo_desligou_em, r.lat, r.lng, r.precisao, r.posicao_em, r.bateria, r.carregando
      FROM equipamentos e
      LEFT JOIN rastreio_aparelhos r ON r.equipamento_id = e.id

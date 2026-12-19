@@ -82,3 +82,21 @@ describe("textoAlertaSumido", () => {
     ).toBe("📍 Celular CEL-12 sem sinal há 2 dias — Corrida (#5000) · última posição no 📍 Rastreio");
   });
 });
+
+import { avisosDiag, validarDiag } from "./rastreio";
+
+describe("diagnóstico do celular", () => {
+  it("valida só os campos conhecidos", () => {
+    expect(validarDiag({ tempo_todo: false, bateria_livre: "sim", android: 34, x: 1 })).toEqual({ tempo_todo: false, android: 34 });
+    expect(validarDiag("lixo")).toBeNull();
+    expect(validarDiag({})).toBeNull();
+  });
+  it("avisa o que falta", () => {
+    expect(avisosDiag({ localizacao: true, tempo_todo: false, bateria_livre: false, gps_ligado: true })).toEqual([
+      'localização só com o app aberto (falta "Permitir o tempo todo")',
+      "bateria com restrição (o Android pausa o app)",
+    ]);
+    expect(avisosDiag({ localizacao: true, tempo_todo: true, bateria_livre: true, alarme_exato: true, gps_ligado: true, notificacao: true })).toEqual([]);
+    expect(avisosDiag(null)).toEqual([]);
+  });
+});

@@ -8,6 +8,8 @@ import android.content.Intent
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         if (!Config.pareado(c)) return
+        // Agenda antes: se o Android não deixar iniciar o serviço agora, o alarme/reserva tentam depois
+        Agendador.agendarProximo(c)
         val tipo = if (i.action == Intent.ACTION_MY_PACKAGE_REPLACED) "periodico" else "ligou"
         RastreioService.iniciar(c, tipo)
     }

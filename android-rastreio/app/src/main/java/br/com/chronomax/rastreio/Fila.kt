@@ -53,7 +53,8 @@ object Fila {
             if (lote.length() == 0) return if (enviou) Resultado.OK else Resultado.VAZIA
             val codigo = try {
                 post(Config.servidor(c) + "/api/rastreio/ping", token,
-                    JSONObject().put("versao", BuildConfigInfo.versao(c)).put("pontos", lote))
+                    JSONObject().put("versao", BuildConfigInfo.versao(c)).put("pontos", lote)
+                        .put("diag", runCatching { Diagnostico.json(c) }.getOrNull()))
             } catch (e: Exception) {
                 c.ultimoErro = "Sem internet: ${e.javaClass.simpleName}"
                 return Resultado.SEM_REDE

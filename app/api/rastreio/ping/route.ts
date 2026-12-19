@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { initDB } from "@/lib/db";
-import { validarPontos } from "@/lib/rastreio";
+import { validarDiag, validarPontos } from "@/lib/rastreio";
 import { aparelhoDoToken, registrarPontos } from "@/lib/rastreio-db";
 
 // POST /api/rastreio/ping — PÚBLICO (app Android), Authorization: Bearer <token>
-// { versao, pontos: [{ tipo: ligou|periodico|desligou|manual, em, lat, lng, precisao, bateria, carregando }] }
+// { versao, diag, pontos: [{ tipo: ligou|periodico|desligou|manual, em, lat, lng, precisao, bateria, carregando }] }
 export async function POST(req: NextRequest) {
   await initDB();
   const auth = req.headers.get("authorization") || "";
@@ -13,6 +13,6 @@ export async function POST(req: NextRequest) {
   if (!equipamentoId) return NextResponse.json({ error: "Aparelho não pareado" }, { status: 401 });
   const b = await req.json().catch(() => ({}));
   const pontos = validarPontos(b.pontos);
-  const gravados = pontos.length ? await registrarPontos(equipamentoId, pontos, b.versao) : 0;
+  const gravados = pontos.length ? await registrarPontos(equipamentoId, pontos, b.versao, validarDiag(b.diag)) : 0;
   return NextResponse.json({ ok: true, gravados });
 }

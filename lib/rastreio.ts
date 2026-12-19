@@ -137,3 +137,38 @@ export function textoAlertaSumido(a: {
   const onde = a.lat != null && a.lng != null ? " · última posição no 📍 Rastreio" : " · sem posição registrada";
   return `📍 Celular ${a.patrimonio} sem sinal ${haQuanto(a.ultimo_sinal_em, agora)}${prova}${onde}`;
 }
+
+/** O que está liberado no celular (o app 1.1+ manda em cada envio). */
+export type Diag = {
+  localizacao?: boolean;
+  tempo_todo?: boolean;
+  gps_ligado?: boolean;
+  bateria_livre?: boolean;
+  alarme_exato?: boolean;
+  notificacao?: boolean;
+  android?: number;
+};
+const CHAVES_DIAG = ["localizacao", "tempo_todo", "gps_ligado", "bateria_livre", "alarme_exato", "notificacao"] as const;
+
+/** Só os campos conhecidos, com o tipo certo; nada válido → null. */
+export function validarDiag(d: unknown): Diag | null {
+  if (!d || typeof d !== "object") return null;
+  const o = d as Record<string, unknown>;
+  const out: Diag = {};
+  for (const k of CHAVES_DIAG) if (typeof o[k] === "boolean") out[k] = o[k] as boolean;
+  if (typeof o.android === "number" && Number.isInteger(o.android) && o.android > 0 && o.android < 100) out.android = o.android;
+  return Object.keys(out).length ? out : null;
+}
+
+/** Avisos do que falta liberar no celular (vazio = tudo certo). */
+export function avisosDiag(d: Diag | null | undefined): string[] {
+  if (!d) return [];
+  const a: string[] = [];
+  if (d.localizacao === false) a.push("sem permissão de localização");
+  else if (d.tempo_todo === false) a.push("localização só com o app aberto (falta \"Permitir o tempo todo\")");
+  if (d.gps_ligado === false) a.push("localização (GPS) do celular desligada");
+  if (d.bateria_livre === false) a.push("bateria com restrição (o Android pausa o app)");
+  if (d.alarme_exato === false) a.push("sem permissão de alarmes (envios podem atrasar)");
+  if (d.notificacao === false) a.push("notificações bloqueadas");
+  return a;
+}
