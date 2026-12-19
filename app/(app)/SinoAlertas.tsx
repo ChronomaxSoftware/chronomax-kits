@@ -5,7 +5,7 @@ import Link from "next/link";
 
 type Alerta = {
   id: number;
-  tipo: "recebimento" | "devolucao" | "retorno_pendente" | "conferencia" | "correcao";
+  tipo: "recebimento" | "devolucao" | "retorno_pendente" | "conferencia" | "correcao" | "rastreio";
   evento_id: number | null;
   mensagem: string;
   criado_em: string;
@@ -97,12 +97,16 @@ export default function SinoAlertas() {
                     }`}
                   >
                     <p>
-                      {a.tipo === "recebimento" ? "📦 " : a.tipo === "devolucao" ? "↩ " : a.tipo === "correcao" ? "✏️ " : a.tipo === "conferencia" ? "📋 " : "⏳ "}
+                      {a.tipo === "recebimento" ? "📦 " : a.tipo === "devolucao" ? "↩ " : a.tipo === "correcao" ? "✏️ " : a.tipo === "conferencia" ? "📋 " : a.tipo === "rastreio" ? "" : "⏳ "}
                       {a.mensagem}
                     </p>
                     <div className="mt-1 flex items-center justify-between text-xs text-slate-400">
                       <span>{new Date(a.criado_em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</span>
-                      {a.tipo === "retorno_pendente" ? (
+                      {a.tipo === "rastreio" ? (
+                        <Link href="/rastreio" onClick={fechar} className="text-blue-400 hover:text-blue-300">
+                          Ver no mapa →
+                        </Link>
+                      ) : a.tipo === "retorno_pendente" ? (
                         <Link href="/equipamentos/pendentes" onClick={fechar} className="text-blue-400 hover:text-blue-300">
                           Conferir retorno →
                         </Link>

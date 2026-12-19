@@ -456,6 +456,44 @@ CREATE TABLE IF NOT EXISTS correcoes_quantidade (
   decidido_em TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_correcoes_evento ON correcoes_quantidade(evento_id);
+
+-- Rastreio dos celulares (app Android): um aparelho pareado por patrimônio + última posição
+CREATE TABLE IF NOT EXISTS rastreio_aparelhos (
+  equipamento_id INTEGER PRIMARY KEY,
+  codigo_hash TEXT,
+  codigo_criado_em TEXT,
+  token_hash TEXT,
+  ativado_em TEXT,
+  modelo TEXT,
+  versao_app TEXT,
+  ultimo_sinal_em TEXT,
+  ultimo_tipo TEXT,
+  ultimo_ponto_em TEXT,
+  ultimo_ligou_em TEXT,
+  ultimo_desligou_em TEXT,
+  lat REAL,
+  lng REAL,
+  precisao REAL,
+  posicao_em TEXT,
+  bateria INTEGER,
+  carregando INTEGER,
+  FOREIGN KEY (equipamento_id) REFERENCES equipamentos(id) ON DELETE CASCADE
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_rastreio_token ON rastreio_aparelhos(token_hash);
+-- Histórico (ligou / periódico / desligou), guardado por 90 dias
+CREATE TABLE IF NOT EXISTS rastreio_pontos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  equipamento_id INTEGER NOT NULL,
+  tipo TEXT NOT NULL,
+  em TEXT NOT NULL,
+  lat REAL,
+  lng REAL,
+  precisao REAL,
+  bateria INTEGER,
+  carregando INTEGER,
+  recebido_em TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_rastreio_pontos_eq ON rastreio_pontos(equipamento_id, em);
   `);
 
   // ── Migrations (ALTER TABLE) ──

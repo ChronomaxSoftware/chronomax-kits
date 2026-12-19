@@ -12,6 +12,7 @@ const LINKS = [
   { href: "/importar", label: "Importar evento" },
   { href: "/tecnicos", label: "Técnicos" },
   { href: "/equipamentos", label: "Inventário" },
+  { href: "/rastreio", label: "📍 Rastreio" },
   { href: "/produtos", label: "Produtos (catálogo)" },
   { href: "/bases", label: "Bases" },
   { href: "/previsao", label: "Previsão de estoque" },

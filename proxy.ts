@@ -12,6 +12,8 @@ export async function proxy(req: NextRequest) {
   const isLoginPath = pathname === "/login";
   const isApiAuth = pathname.startsWith("/api/auth");
   if (pathname.startsWith("/acesso/")) return res;
+  // App Android de rastreio: autentica pelo token do aparelho (não tem sessão)
+  if (pathname === "/api/rastreio/ping" || pathname === "/api/rastreio/ativar") return res;
 
   if (isLoginPath || isApiAuth) {
     if (isLoginPath && session.isLoggedIn) {
@@ -54,6 +56,7 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  // manifest e ícones ficam públicos: o celular baixa sem login para instalar o app
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|login|manifest.webmanifest|icon-|apple-icon).*)"],
+  // manifest e ícones ficam públicos: o celular baixa sem login para instalar o app;
+  // idem o instalador do app de rastreio (só funciona com o código gerado no Kits)
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|login|manifest.webmanifest|icon-|apple-icon|rastreio-chronomax).*)"],
 };
