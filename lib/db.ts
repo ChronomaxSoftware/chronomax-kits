@@ -410,6 +410,35 @@ CREATE TABLE IF NOT EXISTS staff_conferencia (
   PRIMARY KEY (evento_id, data, equipamento_id)
 );
 
+-- Cadastro do staff por link público (1 link por prova). O token só permite enviar o cadastro, nunca ler a lista.
+CREATE TABLE IF NOT EXISTS staff_cadastro_link (
+  evento_id INTEGER PRIMARY KEY,
+  token TEXT NOT NULL UNIQUE,
+  pedir_setor INTEGER NOT NULL DEFAULT 0,
+  pedir_pelotao INTEGER NOT NULL DEFAULT 0,
+  setores TEXT,
+  fechado INTEGER NOT NULL DEFAULT 0,
+  criado_em TEXT NOT NULL,
+  criado_por TEXT
+);
+CREATE TABLE IF NOT EXISTS staff_cadastros (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  evento_id INTEGER NOT NULL,
+  nome TEXT NOT NULL,
+  cpf TEXT NOT NULL,
+  celular TEXT NOT NULL,
+  setor TEXT,
+  pelotao TEXT,
+  criado_em TEXT NOT NULL,
+  UNIQUE (evento_id, cpf)
+);
+-- Técnicos que o escritório liberou para ver a lista (além disso precisam estar escalados na prova)
+CREATE TABLE IF NOT EXISTS staff_cadastro_tecnico (
+  evento_id INTEGER NOT NULL,
+  tecnico_id INTEGER NOT NULL,
+  PRIMARY KEY (evento_id, tecnico_id)
+);
+
 CREATE TABLE IF NOT EXISTS staff_audit_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   usuario TEXT,
