@@ -3,10 +3,11 @@
 import { useState } from "react";
 import ScannerControl from "@/components/staff/ScannerControl";
 import CelularesDaProva from "@/components/staff/CelularesDaProva";
+import CadastrosDoStaff from "@/components/staff/CadastrosDoStaff";
 import DashboardStaff from "@/components/staff/DashboardStaff";
 import HistoricoStaff from "@/components/staff/HistoricoStaff";
 
-type Aba = "prova" | "scanner" | "uso" | "hist";
+type Aba = "prova" | "cadastros" | "scanner" | "uso" | "hist";
 
 export default function PortalStaffPage() {
   const [aba, setAba] = useState<Aba>("prova");
@@ -27,12 +28,14 @@ export default function PortalStaffPage() {
       <h1 className="text-xl font-bold">Controle de Staff</h1>
       <div className="flex gap-1 border-b border-slate-700 overflow-x-auto">
         {tab("prova", "Celulares da prova")}
+        {tab("cadastros", "Cadastros")}
         {tab("scanner", "Bipar QR")}
         {tab("uso", "Em uso")}
         {tab("hist", "Histórico")}
       </div>
 
       {aba === "prova" && <CelularesDaProva />}
+      {aba === "cadastros" && <CadastrosDoStaff />}
       {aba === "scanner" && (
         <div className="max-w-xl">
           <p className="text-slate-300 text-sm mb-4">

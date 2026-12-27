@@ -12,6 +12,8 @@ export async function proxy(req: NextRequest) {
   const isLoginPath = pathname === "/login";
   const isApiAuth = pathname.startsWith("/api/auth");
   if (pathname.startsWith("/acesso/")) return res;
+  // Cadastro do staff: formulário público (o código do link só permite enviar, não ler a lista)
+  if (pathname.startsWith("/cadastro/") || pathname.startsWith("/api/cadastro-staff/")) return res;
   // App Android de rastreio: autentica pelo token do aparelho (não tem sessão)
   if (pathname === "/api/rastreio/ping" || pathname === "/api/rastreio/ativar") return res;
 
