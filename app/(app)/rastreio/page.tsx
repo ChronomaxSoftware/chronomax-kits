@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import PainelAlugados from "@/components/rastreio/PainelAlugados";
+import { ordemPatrimonio } from "@/lib/alugados";
 import { Aviso, botaoPrimario, botaoSecundario, campo, formatarDataHora } from "@/components/equipamentos/ui";
 import {
   CODIGO_VALIDADE_HORAS,
@@ -130,11 +132,11 @@ export default function RastreioPage() {
       .filter(
         (c) =>
           !q ||
-          [c.patrimonio, c.numero_chip, c.evento_nome, c.evento_numero, c.base_nome, c.com_tecnico, c.tecnicos_prova, c.modelo]
+          [c.patrimonio, c.alugado ? "alugado" : null, c.locadora, c.numero_chip, c.evento_nome, c.evento_numero, c.base_nome, c.com_tecnico, c.tecnicos_prova, c.modelo]
             .filter(Boolean)
             .some((s) => String(s).toLowerCase().includes(q))
       )
-      .sort((a, b) => ORDEM.indexOf(a.situacao) - ORDEM.indexOf(b.situacao) || a.patrimonio.localeCompare(b.patrimonio));
+      .sort((a, b) => ORDEM.indexOf(a.situacao) - ORDEM.indexOf(b.situacao) || ordemPatrimonio(a.patrimonio, b.patrimonio));
   }, [lista, filtro, busca]);
 
   async function gerarCodigo(c: LinhaRastreio) {
@@ -351,7 +353,10 @@ export default function RastreioPage() {
               {visiveis.map((c) => (
                 <tr key={c.id} className={`border-t border-slate-800 ${aberto === c.id ? "bg-blue-500/5" : ""}`}>
                   <td className="px-3 py-2">
-                    <div className="font-medium text-white">{c.patrimonio}</div>
+                    <div className="font-medium text-white">
+                      {c.patrimonio}
+                      {!!c.alugado && <span className="ml-1.5 rounded-full border border-amber-500/40 px-1.5 py-0.5 text-xs font-normal text-amber-300">Alugado</span>}
+                    </div>
                     <div className="text-xs text-slate-500">{c.numero_chip || c.modelo || ""}</div>
                   </td>
                   <td className="px-3 py-2">
@@ -411,6 +416,8 @@ export default function RastreioPage() {
           </table>
         </div>
       )}
+
+      {dados && <PainelAlugados celulares={dados.celulares} aoMudar={carregar} />}
 
       {/* Travas */}
       <details className="rounded-xl border border-slate-800 bg-slate-900/40 p-4 text-sm text-slate-300">

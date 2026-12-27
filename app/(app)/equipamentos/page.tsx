@@ -33,6 +33,7 @@ type Equipamento = {
   base_id: number | null;
   evento_id: number | null;
   status: string;
+  alugado: number | null;
   observacao: string | null;
   base_nome: string | null;
   base_uf: string | null;
@@ -435,6 +436,7 @@ export default function EquipamentosPage() {
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-mono font-semibold text-white">{e.patrimonio}</span>
                     <StatusBadge status={e.status} />
+                    {!!e.alugado && <span className="rounded-full border border-amber-500/40 px-2 py-0.5 text-xs text-amber-300">Alugado</span>}
                   </div>
                   <div className="text-xs text-slate-400 mt-0.5">
                     {e.tipo}

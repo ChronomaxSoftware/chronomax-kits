@@ -495,6 +495,20 @@ CREATE TABLE IF NOT EXISTS correcoes_quantidade (
 );
 CREATE INDEX IF NOT EXISTS idx_correcoes_evento ON correcoes_quantidade(evento_id);
 
+-- Celulares alugados que já voltaram para a locadora (saem do inventário, fica só este registro)
+CREATE TABLE IF NOT EXISTS alugados_devolvidos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  patrimonio TEXT NOT NULL,
+  tipo TEXT NOT NULL,
+  numero_serie TEXT,
+  modelo TEXT,
+  locadora TEXT,
+  devolver_ate TEXT,
+  cadastrado_em TEXT,
+  devolvido_em TEXT NOT NULL,
+  devolvido_por TEXT
+);
+
 -- Rastreio dos celulares (app Android): um aparelho pareado por patrimônio + última posição
 CREATE TABLE IF NOT EXISTS rastreio_aparelhos (
   equipamento_id INTEGER PRIMARY KEY,
@@ -603,6 +617,10 @@ CREATE INDEX IF NOT EXISTS idx_rastreio_pontos_eq ON rastreio_pontos(equipamento
     ["evento_tecnicos", "login_individual", "ALTER TABLE evento_tecnicos ADD COLUMN login_individual TEXT"],
     // Alerta gerado pelo sistema (ex.: retorno pendente) tem chave para não repetir
     ["alertas", "chave", "ALTER TABLE alertas ADD COLUMN chave TEXT"],
+    // Equipamento alugado: volta para a locadora (Rastreio → Celulares alugados)
+    ["equipamentos", "alugado", "ALTER TABLE equipamentos ADD COLUMN alugado INTEGER DEFAULT 0"],
+    ["equipamentos", "locadora", "ALTER TABLE equipamentos ADD COLUMN locadora TEXT"],
+    ["equipamentos", "devolver_ate", "ALTER TABLE equipamentos ADD COLUMN devolver_ate TEXT"],
     // Rastreio: o que está liberado no celular (JSON enviado pelo app 1.1+)
     ["rastreio_aparelhos", "diag", "ALTER TABLE rastreio_aparelhos ADD COLUMN diag TEXT"],
     ["rastreio_aparelhos", "diag_em", "ALTER TABLE rastreio_aparelhos ADD COLUMN diag_em TEXT"],

@@ -51,6 +51,27 @@ export async function gerarCodigoPareamento(equipamentoId: number): Promise<{ co
   return { codigo, patrimonio: eq.patrimonio };
 }
 
+/** Vários códigos de uma vez. Quem já está com o app ativo é ignorado (não perde o pareamento). */
+export async function gerarCodigosPareamento(ids: number[]): Promise<{ codigo: string; patrimonio: string }[]> {
+  if (ids.length === 0) return [];
+  const eqs = await dbAll<{ id: number; patrimonio: string }>(
+    `SELECT e.id, e.patrimonio FROM equipamentos e LEFT JOIN rastreio_aparelhos r ON r.equipamento_id = e.id
+      WHERE e.id IN (${ids.map(() => "?").join(",")}) AND e.tipo = 'Celular' AND r.ativado_em IS NULL`,
+    ...ids
+  );
+  const agora = new Date().toISOString();
+  const lista = eqs.map((e) => ({ ...e, codigo: gerarCodigo((n) => randomBytes(n)) }));
+  await dbBatch(
+    lista.map((e) => ({
+      sql: `INSERT INTO rastreio_aparelhos (equipamento_id, codigo_hash, codigo_criado_em) VALUES (?, ?, ?)
+            ON CONFLICT(equipamento_id) DO UPDATE SET codigo_hash = excluded.codigo_hash, codigo_criado_em = excluded.codigo_criado_em
+            WHERE ativado_em IS NULL`,
+      args: [e.id, hashSegredo(e.codigo), agora],
+    }))
+  );
+  return lista.map(({ codigo, patrimonio }) => ({ codigo, patrimonio }));
+}
+
 /** Para de rastrear (apaga pareamento e histórico). */
 export async function removerRastreio(equipamentoId: number): Promise<void> {
   await dbBatch([
@@ -213,6 +234,9 @@ export async function registrarPontos(
 export type LinhaRastreio = {
   id: number;
   patrimonio: string;
+  alugado: number | null;
+  locadora: string | null;
+  devolver_ate: string | null;
   numero_chip: string | null;
   operadora: string | null;
   status: string;
@@ -247,7 +271,7 @@ export type LinhaRastreio = {
 /** Todos os celulares do Inventário, com o rastreio (se tiver) e onde/com quem estão. */
 export async function listarRastreio(): Promise<LinhaRastreio[]> {
   const rows = await dbAll<LinhaRastreio>(
-    `SELECT e.id, e.patrimonio, e.numero_chip, e.operadora, e.status,
+    `SELECT e.id, e.patrimonio, e.alugado, e.locadora, e.devolver_ate, e.numero_chip, e.operadora, e.status,
             b.nome AS base_nome, b.uf AS base_uf,
             v.id AS evento_id, v.numero AS evento_numero, v.nome AS evento_nome, v.data AS evento_data, v.uf AS evento_uf,
             (SELECT t.nome FROM staff_celular_tecnico sct JOIN tecnicos t ON t.id = sct.tecnico_id
