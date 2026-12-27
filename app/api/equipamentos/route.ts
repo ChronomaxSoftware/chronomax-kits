@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { dbAll, dbTransaction, initDB } from "@/lib/db";
 import { getSession } from "@/lib/session";
+import { ordemPatrimonio } from "@/lib/alugados";
 import { TIPOS_EQUIPAMENTO, ehErroPatrimonioDuplicado, idOuNull, validarCadastro } from "@/lib/equipamentos";
 import { ErroEquipamento, alocarNaProva, garantirBase, registrarCadastro } from "@/lib/equipamentos-db";
 
@@ -37,6 +38,8 @@ export async function GET(req: NextRequest) {
      ORDER BY e.tipo, e.patrimonio`,
     ...params
   );
+  // 2 antes de 10 (os alugados são 1 a 20)
+  rows.sort((a, b) => String(a.tipo).localeCompare(String(b.tipo)) || ordemPatrimonio(String(a.patrimonio), String(b.patrimonio)));
   return NextResponse.json(rows);
 }
 
