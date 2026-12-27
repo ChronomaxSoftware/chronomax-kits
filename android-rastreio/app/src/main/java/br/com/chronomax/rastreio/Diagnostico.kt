@@ -16,4 +16,7 @@ object Diagnostico {
         .put("alarme_exato", Agendador.podeAlarmeExato(c))
         .put("notificacao", c.getSystemService(NotificationManager::class.java).areNotificationsEnabled())
         .put("android", Build.VERSION.SDK_INT)
+        .put("dono", Trava.ehDono(c))
+        .put("travado", Trava.travado(c))
+        .put("senha", Trava.idSenha(c))
 }

@@ -12,6 +12,7 @@ import br.com.chronomax.rastreio.Config.ultimaColetaEm
 class VigiaJob : JobService() {
     override fun onStartJob(p: JobParameters): Boolean {
         if (!Config.pareado(this)) return false
+        Trava.aplicar(this)
         Agendador.agendarProximo(this)
         if (System.currentTimeMillis() - ultimaColetaEm < 20 * 60_000) return false
         Thread {

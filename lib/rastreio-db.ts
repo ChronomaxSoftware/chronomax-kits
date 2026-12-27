@@ -4,7 +4,8 @@
  * esse código por um token permanente. Banco guarda só o hash do código e do token.
  */
 
-import { createHash, randomBytes } from "crypto";
+import { createHash, pbkdf2, randomBytes } from "crypto";
+import { promisify } from "util";
 import { dbAll, dbBatch, dbGet, dbRun } from "./db";
 import {
   DIAS_GUARDAR_HISTORICO,
@@ -13,6 +14,7 @@ import {
   gerarCodigo,
   normalizarCodigo,
   textoAlertaSumido,
+  validarSenhaAparelho,
   type Diag,
   type Ponto,
 } from "./rastreio";
@@ -55,6 +57,44 @@ export async function removerRastreio(equipamentoId: number): Promise<void> {
     { sql: "DELETE FROM rastreio_pontos WHERE equipamento_id = ?", args: [equipamentoId] },
     { sql: "DELETE FROM rastreio_aparelhos WHERE equipamento_id = ?", args: [equipamentoId] },
   ]);
+}
+
+// ── Senha de administrador dos celulares (app 1.2+) ──
+// O Kits guarda só o hash (PBKDF2) e manda para os celulares pareados, que conferem a senha sem internet.
+
+const CHAVE_SENHA = "rastreio_senha_admin";
+const ITERACOES_SENHA = 150_000;
+
+export type SenhaAparelho = { sal: string; iter: number; hash: string; em: string; por: string };
+
+export async function lerSenhaAparelho(): Promise<SenhaAparelho | null> {
+  const r = await dbGet<{ valor: string }>("SELECT valor FROM settings WHERE chave = ?", CHAVE_SENHA);
+  try {
+    return r ? (JSON.parse(r.valor) as SenhaAparelho) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function definirSenhaAparelho(senha: unknown, por: string): Promise<void> {
+  const erro = validarSenhaAparelho(senha);
+  if (erro) throw new ErroRastreio(erro);
+  const sal = randomBytes(16);
+  const hash = await promisify(pbkdf2)(String(senha), sal, ITERACOES_SENHA, 32, "sha256");
+  const valor: SenhaAparelho = {
+    sal: sal.toString("hex"),
+    iter: ITERACOES_SENHA,
+    hash: hash.toString("hex"),
+    em: new Date().toISOString(),
+    por,
+  };
+  await dbRun("INSERT OR REPLACE INTO settings (chave, valor) VALUES (?, ?)", CHAVE_SENHA, JSON.stringify(valor));
+}
+
+/** O que vai para o app conferir a senha (sem quem/quando). */
+export async function senhaParaApp(): Promise<{ sal: string; iter: number; hash: string } | null> {
+  const s = await lerSenhaAparelho();
+  return s ? { sal: s.sal, iter: s.iter, hash: s.hash } : null;
 }
 
 /** App: patrimônio + código → token permanente (mostrado só uma vez, guardado no celular). */

@@ -127,6 +127,7 @@ class RastreioService : Service() {
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "rastreio:coleta")
         wl.acquire(2 * 60_000L)
         try {
+            Trava.aplicar(this) // também religa a localização se alguém conseguiu desligar
             val loc = Localizacao.atual(this)
             Fila.adicionar(this, Localizacao.ponto(this, tipo, loc, em))
             enviarFila()
