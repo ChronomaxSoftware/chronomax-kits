@@ -421,17 +421,26 @@ CREATE TABLE IF NOT EXISTS staff_cadastro_link (
   criado_em TEXT NOT NULL,
   criado_por TEXT
 );
-CREATE TABLE IF NOT EXISTS staff_cadastros (
+CREATE TABLE IF NOT EXISTS staff_cadastro_pessoas (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   evento_id INTEGER NOT NULL,
   nome TEXT NOT NULL,
   cpf TEXT NOT NULL,
-  celular TEXT NOT NULL,
   setor TEXT,
   pelotao TEXT,
   criado_em TEXT NOT NULL,
   UNIQUE (evento_id, cpf)
 );
+-- Celulares da Chronomax que a pessoa pegou (número digitado por ela); devolvido_em nulo = está com ela
+CREATE TABLE IF NOT EXISTS staff_cadastro_celulares (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  evento_id INTEGER NOT NULL,
+  pessoa_id INTEGER NOT NULL,
+  celular TEXT NOT NULL,
+  pego_em TEXT NOT NULL,
+  devolvido_em TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_staff_cadastro_celulares_evento ON staff_cadastro_celulares(evento_id);
 -- Técnicos que o escritório liberou para ver a lista (além disso precisam estar escalados na prova)
 CREATE TABLE IF NOT EXISTS staff_cadastro_tecnico (
   evento_id INTEGER NOT NULL,

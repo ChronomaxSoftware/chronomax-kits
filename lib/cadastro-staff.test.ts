@@ -3,36 +3,36 @@ import { beforeAll, describe, expect, it } from "vitest";
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { celularValido, cpfValido, formatarCelular, formatarCpf, motivoFechado, normalizarSetores, validarCadastro } from "./cadastro-staff";
+import { cpfValido, formatarCpf, motivoFechado, normalizarSetores, numeroAparelho, validarCadastro } from "./cadastro-staff";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kits-cadastro-"));
 process.env.TURSO_DATABASE_URL = "file:" + path.join(dir, "teste.db").replace(/\\/g, "/");
 delete process.env.TURSO_AUTH_TOKEN;
 const { initDB, dbRun, dbAll, dbBatch } = await import("./db");
-const { cadastrarPeloLink, criarLink, lerLink, podeVerCadastros, trocarLink } = await import("./cadastro-staff-db");
+const { criarLink, lerLink, listarPessoas, pedidoPeloLink, podeVerCadastros, trocarLink } = await import("./cadastro-staff-db");
 const { statementsApagarEventos } = await import("./eventos-remocao");
 
-const pessoa = { nome: "Maria  da Silva", cpf: "529.982.247-25", celular: "+55 (11) 98888-7777" };
+const pessoa = { nome: "Maria  da Silva", cpf: "529.982.247-25", celular: " cel 12 " };
 const semExtras = { pedir_setor: false, pedir_pelotao: false, setores: [] };
 
 describe("validação", () => {
-  it("CPF e celular", () => {
+  it("CPF e número do aparelho", () => {
     expect(cpfValido("529.982.247-25")).toBe("52998224725");
     expect(cpfValido("529.982.247-24")).toBeNull();
     expect(cpfValido("111.111.111-11")).toBeNull();
-    expect(celularValido("+55 (11) 98888-7777")).toBe("11988887777");
-    expect(celularValido("(55) 98888-7777")).toBe("55988887777");
-    expect(celularValido("(11) 3888-7777")).toBeNull();
+    expect(numeroAparelho(" cel  12 ")).toBe("CEL 12");
+    expect(numeroAparelho("007")).toBe("007");
+    expect(numeroAparelho("celular")).toBeNull();
+    expect(numeroAparelho(undefined)).toBeNull();
   });
   it("máscaras", () => {
     expect(formatarCpf("52998224725")).toBe("529.982.247-25");
     expect(formatarCpf("5299")).toBe("529.9");
-    expect(formatarCelular("+5511988887777")).toBe("(11) 98888-7777");
   });
   it("nome completo; setor e pelotão só quando ligados", () => {
     expect(validarCadastro({ ...pessoa, nome: "Maria" }, semExtras)).toHaveProperty("erro");
     expect(validarCadastro({ ...pessoa, setor: "X" }, semExtras)).toEqual({
-      dados: { nome: "Maria da Silva", cpf: "52998224725", celular: "11988887777", setor: null, pelotao: null },
+      dados: { nome: "Maria da Silva", cpf: "52998224725", celular: "CEL 12", setor: null, pelotao: null },
     });
     const regras = { pedir_setor: true, pedir_pelotao: true, setores: ["PCD"] };
     expect(validarCadastro({ ...pessoa, setor: "Outro", pelotao: "A" }, regras)).toHaveProperty("erro");
@@ -60,16 +60,32 @@ describe("banco", () => {
     await criarLink(passada, "teste");
   });
 
-  it("grava, recusa CPF repetido, link errado e prova passada", async () => {
+  it("cadastra, e quem volta só troca o celular (com histórico)", async () => {
     const { token } = (await lerLink(ev))!;
     await criarLink(ev, "teste"); // clicar de novo não troca o link
     expect((await lerLink(ev))!.token).toBe(token);
-    expect(await cadastrarPeloLink(token, pessoa)).toBeNull();
-    expect((await cadastrarPeloLink(token, pessoa))?.status).toBe(409);
-    expect((await cadastrarPeloLink("nada", pessoa))?.status).toBe(404);
-    expect((await cadastrarPeloLink((await lerLink(passada))!.token, pessoa))?.status).toBe(410);
+    const cpf = pessoa.cpf;
+    expect(await pedidoPeloLink(token, { acao: "consultar", cpf })).toEqual({ ok: true, cadastrado: false });
+    expect(await pedidoPeloLink(token, { acao: "trocar", cpf, celular: "1" })).toHaveProperty("status", 404);
+    expect(await pedidoPeloLink(token, { acao: "cadastrar", ...pessoa })).toHaveProperty("ok", true);
+    expect(await pedidoPeloLink(token, { acao: "cadastrar", ...pessoa })).toHaveProperty("status", 409);
+    expect(await pedidoPeloLink(token, { acao: "consultar", cpf })).toEqual({ ok: true, cadastrado: true });
+    expect(await pedidoPeloLink(token, { acao: "trocar", cpf, celular: "" })).toHaveProperty("status", 400);
+    await pedidoPeloLink(token, { acao: "trocar", cpf, celular: "15" });
+    await pedidoPeloLink(token, { acao: "trocar", cpf, celular: "15" }); // repetido não duplica
+    const [p] = await listarPessoas(ev);
+    expect(p.usos.map((u) => [u.celular, !!u.devolvido_em])).toEqual([["15", false], ["CEL 12", true]]);
+    await pedidoPeloLink(token, { acao: "trocar", cpf, celular: "cel 12" }); // voltou para o primeiro
+    expect((await listarPessoas(ev))[0].usos.map((u) => u.celular)).toEqual(["CEL 12", "15", "CEL 12"]);
+  });
+
+  it("recusa link errado, trocado e prova passada", async () => {
+    const c = { acao: "consultar", cpf: pessoa.cpf };
+    const { token } = (await lerLink(ev))!;
+    expect(await pedidoPeloLink("nada", c)).toHaveProperty("status", 404);
+    expect(await pedidoPeloLink((await lerLink(passada))!.token, c)).toHaveProperty("status", 410);
     await trocarLink(ev);
-    expect((await cadastrarPeloLink(token, pessoa))?.status).toBe(404);
+    expect(await pedidoPeloLink(token, c)).toHaveProperty("status", 404);
   });
 
   it("técnico só vê se escalado E liberado", async () => {
@@ -85,7 +101,8 @@ describe("banco", () => {
 
   it("apagar a prova apaga os dados pessoais", async () => {
     await dbBatch(statementsApagarEventos([ev], "teste"));
-    expect(await dbAll("SELECT id FROM staff_cadastros WHERE evento_id = ?", ev)).toEqual([]);
+    expect(await dbAll("SELECT id FROM staff_cadastro_pessoas WHERE evento_id = ?", ev)).toEqual([]);
+    expect(await dbAll("SELECT id FROM staff_cadastro_celulares WHERE evento_id = ?", ev)).toEqual([]);
     expect(await lerLink(ev)).toBeNull();
   });
 });

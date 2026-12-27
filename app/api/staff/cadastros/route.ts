@@ -13,7 +13,7 @@ export async function GET() {
 
   const provas = await dbAll<{ id: number; numero: string; nome: string; data: string; cadastros: number }>(
     `SELECT v.id, v.numero, v.nome, v.data,
-            (SELECT COUNT(*) FROM staff_cadastros c WHERE c.evento_id = v.id) AS cadastros
+            (SELECT COUNT(*) FROM staff_cadastro_pessoas c WHERE c.evento_id = v.id) AS cadastros
        FROM eventos v
       ${
         tecnico

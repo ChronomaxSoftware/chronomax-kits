@@ -3,7 +3,7 @@ import { dbAll, dbGet, dbRun, initDB } from "@/lib/db";
 import { getStaffSession } from "@/lib/staff-auth";
 import { registrarAuditoria } from "@/lib/staff-audit";
 import { motivoFechado, normalizarSetores } from "@/lib/cadastro-staff";
-import { criarLink, lerLink, podeVerCadastros, trocarLink } from "@/lib/cadastro-staff-db";
+import { criarLink, lerLink, listarPessoas, podeVerCadastros, trocarLink } from "@/lib/cadastro-staff-db";
 
 type Ctx = { params: Promise<{ id: string }> };
 type Prova = { id: number; numero: string; nome: string; data: string };
@@ -24,10 +24,7 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
 
   const [link, cadastros, tecnicos] = await Promise.all([
     lerLink(id),
-    dbAll(
-      "SELECT id, nome, cpf, celular, setor, pelotao, criado_em FROM staff_cadastros WHERE evento_id = ? ORDER BY nome COLLATE NOCASE",
-      id
-    ),
+    listarPessoas(id),
     s.role === "admin"
       ? dbAll(
           `SELECT t.id, t.nome, (c.tecnico_id IS NOT NULL) AS liberado

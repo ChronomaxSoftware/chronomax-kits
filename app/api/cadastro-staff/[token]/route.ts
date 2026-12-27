@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { initDB } from "@/lib/db";
-import { cadastrarPeloLink, formularioDoToken } from "@/lib/cadastro-staff-db";
+import { formularioDoToken, pedidoPeloLink } from "@/lib/cadastro-staff-db";
 
 type Ctx = { params: Promise<{ token: string }> };
 
@@ -14,11 +14,11 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
   return NextResponse.json({ prova: f.prova, pedir_setor, pedir_pelotao, setores: pedir_setor ? setores : [] });
 }
 
-// POST /api/cadastro-staff/[token] { nome, cpf, celular, setor?, pelotao? } — PÚBLICO: envia o cadastro
+// POST /api/cadastro-staff/[token] { acao: consultar | trocar | cadastrar, cpf, ... } — PÚBLICO (ver pedidoPeloLink)
 export async function POST(req: NextRequest, { params }: Ctx) {
   await initDB();
   const b = await req.json().catch(() => null);
-  const falha = await cadastrarPeloLink((await params).token, b && typeof b === "object" ? b : {});
-  if (falha) return NextResponse.json({ error: falha.erro }, { status: falha.status });
-  return NextResponse.json({ ok: true });
+  const r = await pedidoPeloLink((await params).token, b && typeof b === "object" ? b : {});
+  if ("erro" in r) return NextResponse.json({ error: r.erro }, { status: r.status });
+  return NextResponse.json(r);
 }

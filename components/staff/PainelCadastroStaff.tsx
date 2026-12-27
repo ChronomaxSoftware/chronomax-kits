@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { formatarCelular, formatarCpf, mensagemCadastro } from "@/lib/cadastro-staff";
-import { linkWhatsApp, linkWhatsAppSemNumero } from "@/lib/convite-texto";
+import { formatarCpf, mensagemCadastro } from "@/lib/cadastro-staff";
+import { linkWhatsAppSemNumero } from "@/lib/convite-texto";
 
 type Link = { token: string; pedir_setor: boolean; pedir_pelotao: boolean; setores: string[]; fechado: boolean };
-type Cadastro = { id: number; nome: string; cpf: string; celular: string; setor: string | null; pelotao: string | null };
+type Uso = { id: number; celular: string; pego_em: string; devolvido_em: string | null };
+type Cadastro = { id: number; nome: string; cpf: string; setor: string | null; pelotao: string | null; usos: Uso[] };
 type Tecnico = { id: number; nome: string; liberado: number };
 type Dados = {
   prova: { id: number; numero: string; nome: string; data: string };
@@ -16,6 +17,8 @@ type Dados = {
   tecnicos: Tecnico[];
   admin: boolean;
 };
+
+const quando = (iso: string) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 
 const botao = "text-sm px-3 py-2 rounded-lg text-white disabled:opacity-50";
 const campo = "w-full min-w-28 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white";
@@ -70,6 +73,12 @@ export default function PainelCadastroStaff({ eventoId }: { eventoId: number }) 
   if (!d) return erro ? <p className="text-red-400 text-sm">{erro}</p> : <p className="text-slate-400 text-sm">Carregando…</p>;
 
   const { link, admin, cadastros } = d;
+  // Mesmo aparelho com duas pessoas: alguém trocou sem escanear ou digitou errado
+  const comQuem = new Map<string, string[]>();
+  for (const c of cadastros) {
+    const cel = c.usos.find((u) => !u.devolvido_em)?.celular;
+    if (cel) comQuem.set(cel, [...(comQuem.get(cel) || []), c.nome]);
+  }
   const config = (c: Partial<Omit<Link, "token">>) => enviar("POST", url, { acao: "config", ...c });
   const endereco = link ? `${window.location.origin}/cadastro/${link.token}` : "";
   const mensagem = mensagemCadastro(d.prova.nome, endereco);
@@ -158,7 +167,7 @@ export default function PainelCadastroStaff({ eventoId }: { eventoId: number }) 
                 </div>
               </div>
               <div>
-                <p className="text-slate-400 mb-1">Técnicos que podem ver esta lista (com CPF e celular)</p>
+                <p className="text-slate-400 mb-1">Técnicos que podem ver esta lista (com CPF)</p>
                 {d.tecnicos.length === 0 ? (
                   <p className="text-slate-500">Nenhum técnico escalado nesta prova.</p>
                 ) : (
@@ -201,7 +210,8 @@ export default function PainelCadastroStaff({ eventoId }: { eventoId: number }) 
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold">
-          {cadastros.length} {cadastros.length === 1 ? "pessoa cadastrada" : "pessoas cadastradas"}
+          {cadastros.length} {cadastros.length === 1 ? "pessoa cadastrada" : "pessoas cadastradas"} · {comQuem.size}{" "}
+          {comQuem.size === 1 ? "celular em uso" : "celulares em uso"}
         </h3>
         <div className="flex gap-2">
           <button onClick={carregar} className={`${botao} bg-slate-700 hover:bg-slate-600`}>
@@ -225,7 +235,7 @@ export default function PainelCadastroStaff({ eventoId }: { eventoId: number }) 
           <table className="w-full text-sm">
             <thead className="bg-slate-800 text-slate-400 text-left">
               <tr>
-                {["Nome", "CPF", "Celular", "Setor", "Pelotão"].map((t) => (
+                {["Nome", "CPF", "Celular da Chronomax", "Setor", "Pelotão"].map((t) => (
                   <th key={t} className="px-3 py-2 font-medium">{t}</th>
                 ))}
                 {admin && <th className="px-3 py-2"><span className="sr-only">Ações</span></th>}
@@ -236,10 +246,14 @@ export default function PainelCadastroStaff({ eventoId }: { eventoId: number }) 
                 <tr key={c.id} className="border-t border-slate-700">
                   <td className="px-3 py-2 min-w-40">{c.nome}</td>
                   <td className="px-3 py-2 whitespace-nowrap">{formatarCpf(c.cpf)}</td>
-                  <td className="px-3 py-2 whitespace-nowrap">
-                    <a href={linkWhatsApp(c.celular, "") || undefined} target="_blank" rel="noreferrer" className="text-green-400 hover:text-green-300">
-                      {formatarCelular(c.celular)}
-                    </a>
+                  <td className="px-3 py-2 min-w-48">
+                    <CelularDaPessoa
+                      usos={c.usos}
+                      comQuem={comQuem}
+                      nome={c.nome}
+                      salvando={salvando}
+                      onDevolveu={() => enviar("PATCH", `${url}/${c.id}`, { devolveu: true })}
+                    />
                   </td>
                   {(["setor", "pelotao"] as const).map((k) => (
                     <td key={k} className="px-3 py-2">
@@ -272,6 +286,52 @@ export default function PainelCadastroStaff({ eventoId }: { eventoId: number }) 
             </tbody>
           </table>
         </div>
+      )}
+    </div>
+  );
+}
+
+function CelularDaPessoa({
+  usos,
+  comQuem,
+  nome,
+  salvando,
+  onDevolveu,
+}: {
+  usos: Uso[];
+  comQuem: Map<string, string[]>;
+  nome: string;
+  salvando: boolean;
+  onDevolveu: () => void;
+}) {
+  const atual = usos.find((u) => !u.devolvido_em);
+  const anteriores = usos.filter((u) => u.devolvido_em);
+  const outros = atual ? (comQuem.get(atual.celular) || []).filter((n) => n !== nome) : [];
+  return (
+    <div className="space-y-1">
+      {atual ? (
+        <p>
+          <span className="font-mono font-semibold text-white">{atual.celular}</span>
+          <span className="text-xs text-slate-400"> desde {quando(atual.pego_em)}</span>{" "}
+          <button onClick={onDevolveu} disabled={salvando} className="text-xs text-blue-400 hover:text-blue-300 underline">
+            Devolveu
+          </button>
+        </p>
+      ) : (
+        <p className="text-slate-400">Sem celular</p>
+      )}
+      {outros.length > 0 && <p className="text-xs text-amber-300">⚠ Também está com {outros.join(", ")}</p>}
+      {anteriores.length > 0 && (
+        <details className="text-xs text-slate-400">
+          <summary className="cursor-pointer">Anteriores ({anteriores.length})</summary>
+          <ul className="mt-1 space-y-0.5">
+            {anteriores.map((u) => (
+              <li key={u.id}>
+                <span className="font-mono text-slate-300">{u.celular}</span>: {quando(u.pego_em)} até {quando(u.devolvido_em!)}
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </div>
   );

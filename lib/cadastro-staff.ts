@@ -1,10 +1,10 @@
 /**
- * Cadastro do staff por link público (um link por prova): nome, CPF e celular e, se o
- * escritório ligar, setor e pelotão. Sem dependências de servidor (a tela também usa).
+ * Cadastro do staff por link público (um link por prova): CPF, nome e o número do celular da
+ * Chronomax que a pessoa pegou (e, se o escritório ligar, setor e pelotão). Quem já tem cadastro
+ * escaneia de novo e só digita o novo celular. Sem dependências de servidor (a tela também usa).
  */
 
 import { hojeBR } from "./conferencia-diaria";
-import { loginDeTelefone } from "./login-tecnico";
 import { parseDataBR } from "./semana";
 
 export const SETORES_PADRAO = ["PCD", "Premium", "Caixa", "Camiseta"];
@@ -28,11 +28,13 @@ export function cpfValido(v: unknown): string | null {
   return d;
 }
 
-/** Celular brasileiro: DDD + 9 dígitos começando com 9; senão null. */
-export function celularValido(v: unknown): string | null {
-  const d = loginDeTelefone(v);
-  return d && /^[1-9]\d9\d{8}$/.test(d) ? d : null;
+/** Número/patrimônio do aparelho, em maiúsculas e sem espaços sobrando; null se não tiver nenhum número. */
+export function numeroAparelho(v: unknown): string | null {
+  const t = limpar(v, 30).toUpperCase();
+  return /\d/.test(t) ? t : null;
 }
+
+export const ERRO_APARELHO = "Digite o número do celular que você está pegando.";
 
 /** Máscara enquanto digita (aceita incompleto). */
 export function formatarCpf(v: string): string {
@@ -41,14 +43,6 @@ export function formatarCpf(v: string): string {
     .replace(/^(\d{3})(\d)/, "$1.$2")
     .replace(/^(\d{3}\.\d{3})(\d)/, "$1.$2")
     .replace(/^(\d{3}\.\d{3}\.\d{3})(\d)/, "$1-$2");
-}
-
-export function formatarCelular(v: string): string {
-  let d = v.replace(/\D/g, "");
-  if (d.length > 11 && d.startsWith("55")) d = d.slice(2); // colou/autocompletou com +55
-  d = d.slice(0, 11);
-  if (d.length <= 2) return d;
-  return d.length <= 7 ? `(${d.slice(0, 2)}) ${d.slice(2)}` : `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
 }
 
 /** Lista de setores (um por linha ou separados por vírgula), sem repetir. */
@@ -76,8 +70,8 @@ export function validarCadastro(
   if (nome.split(" ").length < 2 || !/\p{L}/u.test(nome)) return { erro: "Digite o nome completo (nome e sobrenome)." };
   const cpf = cpfValido(b.cpf);
   if (!cpf) return { erro: "CPF inválido. Confira os números." };
-  const celular = celularValido(b.celular);
-  if (!celular) return { erro: "Celular inválido. Digite o DDD e os 9 números." };
+  const celular = numeroAparelho(b.celular);
+  if (!celular) return { erro: ERRO_APARELHO };
   let setor: string | null = null;
   if (regras.pedir_setor) {
     setor = textoCurto(b.setor);
@@ -101,5 +95,5 @@ export function motivoFechado(fechado: boolean, dataProva: string | null, agora:
 }
 
 export function mensagemCadastro(prova: string, link: string): string {
-  return `Olá! Você vai trabalhar no staff da prova ${prova}.\n\nPreencha o seu cadastro (leva menos de 1 minuto):\n${link}`;
+  return `Olá! Você vai trabalhar no staff da prova ${prova}.\n\nAo pegar o celular de trabalho, abra este link e preencha o seu cadastro:\n${link}\n\nTrocou de celular? Abra o mesmo link, digite o CPF e o número do novo celular.`;
 }
