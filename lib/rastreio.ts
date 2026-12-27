@@ -147,8 +147,13 @@ export type Diag = {
   alarme_exato?: boolean;
   notificacao?: boolean;
   android?: number;
+  /** App 1.2+: é o "Dono do dispositivo" (ativado por cabo) e está com as travas. */
+  dono?: boolean;
+  travado?: boolean;
+  /** Começo do sal da senha de administrador que está no celular. */
+  senha?: string;
 };
-const CHAVES_DIAG = ["localizacao", "tempo_todo", "gps_ligado", "bateria_livre", "alarme_exato", "notificacao"] as const;
+const CHAVES_DIAG = ["localizacao", "tempo_todo", "gps_ligado", "bateria_livre", "alarme_exato", "notificacao", "dono", "travado"] as const;
 
 /** Só os campos conhecidos, com o tipo certo; nada válido → null. */
 export function validarDiag(d: unknown): Diag | null {
@@ -157,6 +162,7 @@ export function validarDiag(d: unknown): Diag | null {
   const out: Diag = {};
   for (const k of CHAVES_DIAG) if (typeof o[k] === "boolean") out[k] = o[k] as boolean;
   if (typeof o.android === "number" && Number.isInteger(o.android) && o.android > 0 && o.android < 100) out.android = o.android;
+  if (typeof o.senha === "string" && /^[0-9a-f]{8}$/.test(o.senha)) out.senha = o.senha;
   return Object.keys(out).length ? out : null;
 }
 
@@ -171,4 +177,26 @@ export function avisosDiag(d: Diag | null | undefined): string[] {
   if (d.alarme_exato === false) a.push("sem permissão de alarmes (envios podem atrasar)");
   if (d.notificacao === false) a.push("notificações bloqueadas");
   return a;
+}
+
+// ── Travas (app 1.2+) ──
+
+export const SENHA_MINIMA_APARELHO = 8;
+
+/** Senha de administrador dos celulares. Sem acento: é digitada em teclados diferentes. */
+export function validarSenhaAparelho(s: unknown): string | null {
+  const t = typeof s === "string" ? s : "";
+  if (t.length < SENHA_MINIMA_APARELHO) return `A senha deve ter pelo menos ${SENHA_MINIMA_APARELHO} caracteres`;
+  if (t.length > 64) return "A senha pode ter no máximo 64 caracteres";
+  if (!/^[\x21-\x7e]+$/.test(t)) return "Use só letras sem acento, números e símbolos, sem espaço";
+  if (/^(.)\1+$/.test(t) || "01234567890123456789".includes(t) || "98765432109876543210".includes(t)) return "Senha muito fácil. Escolha outra";
+  return null;
+}
+
+export type SituacaoTrava = "travado" | "liberado" | "falta_senha" | "sem_trava";
+
+export function situacaoTrava(d: Diag | null | undefined): SituacaoTrava {
+  if (!d?.dono) return "sem_trava";
+  if (d.travado) return "travado";
+  return d.senha ? "liberado" : "falta_senha";
 }

@@ -7,6 +7,16 @@ e ao **desligar**; sem internet guarda numa fila e manda quando voltar. Painel: 
 - Pareamento: Kits gera código de 8 letras por patrimônio → app troca por token (`/api/rastreio/ativar`).
 - Envio: `POST /api/rastreio/ping` com `Authorization: Bearer <token>`.
 
+## Travas (1.2+)
+
+`Trava.kt`: com o app como **Dono do dispositivo** bloqueia desinstalar, forçar parada, limpar dados,
+desligar a localização, modo de segurança e restaurar de fábrica pelas Configurações.
+
+- Ativar por cabo, sem contas no celular: `adb shell dpm set-device-owner br.com.chronomax.rastreio/.DonoReceiver`
+- A senha de administrador é criada no Kits; o app recebe só o hash (PBKDF2) no ping/ativação. Sem senha, não trava.
+- Destravar: app → Área do administrador (30 min ou remover de vez). 5 senhas erradas = espera de 15 min.
+- Formatar pelos botões do aparelho (recovery) continua possível.
+
 ## Compilar
 
 Precisa de JDK 17+ e Android SDK (`local.properties` com `sdk.dir`). A chave de assinatura

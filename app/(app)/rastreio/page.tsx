@@ -8,25 +8,36 @@ import {
   haQuanto,
   linkMapa,
   linkMapaEmbutido,
+  SENHA_MINIMA_APARELHO,
   avisosDiag,
   situacaoAparelho,
+  situacaoTrava,
   type Diag,
   type Situacao,
 } from "@/lib/rastreio";
 
 /** Versão atual do app (public/rastreio-chronomax.apk). */
-const VERSAO_APP = "1.1";
+const VERSAO_APP = "1.2";
 
-/** Avisos do que falta liberar no celular + app desatualizado. */
-function avisos(c: LinhaRastreio): string[] {
-  if (!c.ativado_em) return [];
-  let d: Diag | null = null;
+type Senha = { id: string; em: string; por: string } | null;
+
+function lerDiag(c: LinhaRastreio): Diag | null {
   try {
-    d = c.diag ? (JSON.parse(c.diag) as Diag) : null;
+    return c.ativado_em && c.diag ? (JSON.parse(c.diag) as Diag) : null;
   } catch {
-    d = null;
+    return null;
   }
+}
+
+/** Avisos do que falta liberar no celular + app desatualizado + travas. */
+function avisos(c: LinhaRastreio, senha: Senha): string[] {
+  if (!c.ativado_em) return [];
+  const d = lerDiag(c);
   const a = avisosDiag(d);
+  const trava = situacaoTrava(d);
+  if (trava === "liberado") a.push("travas liberadas (voltam sozinhas em até 30 min)");
+  if (trava === "falta_senha") a.push("pronto para travar: falta receber a senha de administrador");
+  if (d?.senha && senha && d.senha !== senha.id) a.push("ainda com a senha de administrador antiga (troca no próximo envio)");
   if (c.versao_app && c.versao_app !== VERSAO_APP) a.unshift(`app desatualizado (v${c.versao_app}) — instale o APK de novo por cima`);
   return a;
 }
@@ -68,7 +79,7 @@ function Bateria({ b, carregando }: { b: number | null; carregando: number | nul
 }
 
 export default function RastreioPage() {
-  const [dados, setDados] = useState<{ agora: string; celulares: LinhaRastreio[] } | null>(null);
+  const [dados, setDados] = useState<{ agora: string; celulares: LinhaRastreio[]; senha: Senha } | null>(null);
   const [erro, setErro] = useState("");
   const [ok, setOk] = useState("");
   const [busca, setBusca] = useState("");
@@ -78,6 +89,8 @@ export default function RastreioPage() {
   const [codigo, setCodigo] = useState<{ id: number; patrimonio: string; codigo: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [origem, setOrigem] = useState("");
+  const [novaSenha, setNovaSenha] = useState("");
+  const [novaSenha2, setNovaSenha2] = useState("");
   useEffect(() => setOrigem(window.location.origin), []);
 
   const carregar = useCallback(async () => {
@@ -136,8 +149,33 @@ export default function RastreioPage() {
     carregar();
   }
 
+  async function salvarSenha(e: React.FormEvent) {
+    e.preventDefault();
+    setErro("");
+    setOk("");
+    if (novaSenha !== novaSenha2) return setErro("As duas senhas não são iguais.");
+    setOcupado(true);
+    try {
+      const r = await fetch("/api/rastreio/senha", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ senha: novaSenha }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) return setErro(j.error || "Erro ao salvar a senha");
+      setNovaSenha("");
+      setNovaSenha2("");
+      setOk("Senha de administrador salva. Cada celular recebe no próximo envio (até 15 min com internet).");
+      carregar();
+    } catch {
+      setErro("Sem conexão. A senha não foi salva.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
   async function parar(c: LinhaRastreio) {
-    if (!confirm(`Parar de rastrear o celular ${c.patrimonio}? O histórico de posições dele será apagado.`)) return;
+    if (!confirm(`Parar de rastrear o celular ${c.patrimonio}? O histórico de posições dele será apagado.${lerDiag(c)?.dono ? " As travas continuam no celular: para tirar, use a Área do administrador no app." : ""}`)) return;
     setOcupado(true);
     const r = await fetch(`/api/rastreio/${c.id}`, { method: "DELETE" });
     setOcupado(false);
@@ -147,6 +185,8 @@ export default function RastreioPage() {
     carregar();
   }
 
+  const senha = dados?.senha ?? null;
+  const travados = lista.filter((c) => situacaoTrava(lerDiag(c)) === "travado").length;
   const sel = lista.find((c) => c.id === aberto) || null;
 
   return (
@@ -223,11 +263,11 @@ export default function RastreioPage() {
             </div>
             <button onClick={() => setAberto(null)} className={botaoSecundario}>Fechar</button>
           </div>
-          {avisos(sel).length > 0 && (
+          {avisos(sel, senha).length > 0 && (
             <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
               <p className="font-semibold">⚠ Ajustar no celular (Configurações → Apps → Rastreio Chronomax):</p>
               <ul className="mt-1 list-disc pl-5">
-                {avisos(sel).map((a) => (
+                {avisos(sel, senha).map((a) => (
                   <li key={a}>{a}</li>
                 ))}
               </ul>
@@ -318,9 +358,12 @@ export default function RastreioPage() {
                     <span className={`inline-block whitespace-nowrap rounded-full border px-2 py-0.5 text-xs ${SITUACAO[c.situacao].cor}`}>
                       {SITUACAO[c.situacao].bolinha} {SITUACAO[c.situacao].rotulo}
                     </span>
-                    {avisos(c).length > 0 && (
-                      <div className="mt-1 text-xs text-amber-300" title={avisos(c).join("\n")}>
-                        ⚠ {avisos(c).length === 1 ? avisos(c)[0] : `${avisos(c).length} ajustes no celular`}
+                    {situacaoTrava(lerDiag(c)) === "travado" && (
+                      <span className="ml-1 whitespace-nowrap text-xs text-emerald-300">🔒 Travado</span>
+                    )}
+                    {avisos(c, senha).length > 0 && (
+                      <div className="mt-1 text-xs text-amber-300" title={avisos(c, senha).join("\n")}>
+                        ⚠ {avisos(c, senha).length === 1 ? avisos(c, senha)[0] : `${avisos(c, senha).length} ajustes no celular`}
                       </div>
                     )}
                   </td>
@@ -368,6 +411,38 @@ export default function RastreioPage() {
           </table>
         </div>
       )}
+
+      {/* Travas */}
+      <details className="rounded-xl border border-slate-800 bg-slate-900/40 p-4 text-sm text-slate-300">
+        <summary className="cursor-pointer font-semibold text-white">
+          🔒 Travas e senha de administrador — {travados} travado{travados === 1 ? "" : "s"}
+        </summary>
+        <div className="mt-3 space-y-3">
+          <p>
+            No celular travado não dá para desinstalar o app, apagar os dados dele, desligar a localização nem restaurar de fábrica pelas
+            Configurações. Para liberar: app <strong>Rastreio Chronomax</strong> → <strong>🔐 Área do administrador</strong> → esta senha.
+          </p>
+          <p>
+            A trava é ativada <strong>por cabo USB</strong>, uma vez por celular, com o app já instalado e pareado (arquivo{" "}
+            <strong>TRAVAR CELULAR.bat</strong>). Depois disso o app só trava quando recebe a senha.
+          </p>
+          <form onSubmit={salvarSenha} className="flex flex-wrap items-end gap-2">
+            <label className="block">
+              <span className="mb-1 block text-slate-400">{senha ? "Trocar a senha" : "Criar a senha"} (mín. {SENHA_MINIMA_APARELHO})</span>
+              <input type="password" autoComplete="new-password" maxLength={64} value={novaSenha} onChange={(e) => setNovaSenha(e.target.value)} className={campo} />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-slate-400">Repita</span>
+              <input type="password" autoComplete="new-password" maxLength={64} value={novaSenha2} onChange={(e) => setNovaSenha2(e.target.value)} className={campo} />
+            </label>
+            <button type="submit" disabled={ocupado || !novaSenha} className={botaoPrimario}>Salvar senha</button>
+          </form>
+          <p className="text-slate-500">
+            {senha ? `Definida em ${formatarDataHora(senha.em)} por ${senha.por}.` : "Nenhuma senha definida: nenhum celular trava ainda."} O Kits não
+            mostra a senha. Se esquecer, crie outra: o celular recebe quando tiver internet.
+          </p>
+        </div>
+      </details>
 
       {/* Instalação */}
       <details className="rounded-xl border border-slate-800 bg-slate-900/40 p-4 text-sm text-slate-300">

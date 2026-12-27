@@ -51,10 +51,10 @@ object Fila {
                 JSONArray().also { l -> for (i in 0 until minOf(LOTE, a.length())) l.put(a.get(i)) }
             }
             if (lote.length() == 0) return if (enviou) Resultado.OK else Resultado.VAZIA
-            val codigo = try {
-                post(Config.servidor(c) + "/api/rastreio/ping", token,
+            val (codigo, resposta) = try {
+                postJson(Config.servidor(c) + "/api/rastreio/ping",
                     JSONObject().put("versao", BuildConfigInfo.versao(c)).put("pontos", lote)
-                        .put("diag", runCatching { Diagnostico.json(c) }.getOrNull()))
+                        .put("diag", runCatching { Diagnostico.json(c) }.getOrNull()), token)
             } catch (e: Exception) {
                 c.ultimoErro = "Sem internet: ${e.javaClass.simpleName}"
                 return Resultado.SEM_REDE
@@ -68,6 +68,7 @@ object Fila {
                     }
                     c.ultimoEnvio = System.currentTimeMillis()
                     c.ultimoErro = null
+                    if (Trava.receberSenha(c, resposta.optJSONObject("admin"))) enviarEstado(c)
                     enviou = true
                 }
                 401 -> {
@@ -84,7 +85,17 @@ object Fila {
         Resultado.OK
     }
 
-    fun post(url: String, token: String?, corpo: JSONObject): Int {
+    /** Avisa o Kits como o aparelho está (travado/liberado) sem esperar o próximo envio. */
+    fun enviarEstado(c: Context) {
+        val token = Config.token(c) ?: return
+        runCatching {
+            postJson(Config.servidor(c) + "/api/rastreio/ping",
+                JSONObject().put("versao", BuildConfigInfo.versao(c)).put("pontos", JSONArray()).put("diag", Diagnostico.json(c)), token)
+        }
+    }
+
+    /** POST que devolve o código HTTP e o JSON da resposta. */
+    fun postJson(url: String, corpo: JSONObject, token: String? = null): Pair<Int, JSONObject> {
         val con = URL(url).openConnection() as HttpURLConnection
         try {
             con.requestMethod = "POST"
@@ -93,22 +104,6 @@ object Fila {
             con.doOutput = true
             con.setRequestProperty("Content-Type", "application/json")
             if (token != null) con.setRequestProperty("Authorization", "Bearer $token")
-            con.outputStream.use { it.write(corpo.toString().toByteArray()) }
-            return con.responseCode
-        } finally {
-            con.disconnect()
-        }
-    }
-
-    /** POST que devolve o JSON da resposta (usado na ativação). */
-    fun postJson(url: String, corpo: JSONObject): Pair<Int, JSONObject> {
-        val con = URL(url).openConnection() as HttpURLConnection
-        try {
-            con.requestMethod = "POST"
-            con.connectTimeout = 15000
-            con.readTimeout = 20000
-            con.doOutput = true
-            con.setRequestProperty("Content-Type", "application/json")
             con.outputStream.use { it.write(corpo.toString().toByteArray()) }
             val codigo = con.responseCode
             val txt = (if (codigo in 200..299) con.inputStream else con.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
